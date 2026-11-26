@@ -1,5 +1,5 @@
 {
-  "size": 560,
+  "size": 280,
   "screen": "",
   "layer": "top",
   "gravity": 1400,
@@ -14,5 +14,6 @@
   "bellVolume": 0.9,
   "restTtl": 900,
   "bellRings": 3,
-  "bellInterval": 300
+  "bellInterval": 300,
+  "sound": true
 }

@@ -1,4 +1,4 @@
-// OpenCode -> Agent Pet bridge.
+// OpenCode -> AI Desktop Agent bridge.
 //
 // Lives at ~/.config/opencode/plugins/agent-pet/index.ts, which OpenCode loads
 // as the server part of a plugin (root `index.ts`). No npm dependency: this is
@@ -115,7 +115,7 @@ function sessionOf(ev: any): string {
 const lastState = new Map<string, string>()
 
 export default {
-  id: "shaun.agent-pet",
+  id: "ai.desktop-agent",
 
   async setup(ctx: any) {
     const controller = new AbortController()

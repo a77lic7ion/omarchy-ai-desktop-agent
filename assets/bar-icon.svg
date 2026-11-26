@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <g stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <!-- cat-style ears -->
+    <path d="M18 23 L15 10 L27.5 17.5"/>
+    <path d="M46 23 L49 10 L36.5 17.5"/>
+    <!-- rounded pet head -->
+    <rect x="13" y="17" width="38" height="32" rx="12"/>
+    <!-- antenna -->
+    <path d="M32 17 V10"/>
+  </g>
+  <!-- antenna tip -->
+  <circle cx="32" cy="7" r="3.2" fill="#ffffff"/>
+  <!-- eyes -->
+  <circle cx="25" cy="31" r="2.6" fill="#ffffff"/>
+  <circle cx="39" cy="31" r="2.6" fill="#ffffff"/>
+  <!-- smile -->
+  <path d="M28.5 40 Q32 43 35.5 40" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+</svg>

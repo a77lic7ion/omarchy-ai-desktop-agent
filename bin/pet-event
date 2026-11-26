@@ -1,5 +1,5 @@
 #!/bin/sh
-# pet-event — push one state event into the Agent Pet socket.
+# pet-event — push one state event into the AI Desktop Agent socket.
 #
 #   pet-event waiting|working|done|idle [--agent NAME] [--session ID] [--detail TEXT]
 #

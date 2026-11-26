@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "shaun.agent-pet",
-  "name": "Omarchy AI desktop agent",
-  "version": "0.2.0",
-  "author": "Shaun Gordon",
+  "id": "ai.desktop-agent",
+  "name": "AI Desktop Agent",
+  "version": "2.0.0",
+  "author": "Omarchy community",
   "license": "MIT",
-  "description": "A desk robot that waits, types and rings its bell as Hermes and OpenCode sessions change state, with auto-hide and a bar on/off switch.",
+  "description": "A small desk robot that appears while Hermes or OpenCode is busy, with auto-hide, a bar on/off switch, drag anywhere, and an optional bell.",
   "kinds": [
     "service",
     "bar-widget"
@@ -16,8 +16,8 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "Omarchy AI desktop agent",
-    "description": "On/off switch for the AI desktop agent robot",
+    "displayName": "AI Desktop Agent",
+    "description": "On/off switch for the AI Desktop Agent desk robot",
     "category": "AI",
     "allowMultiple": false,
     "defaultSection": "right"

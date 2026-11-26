@@ -23,7 +23,7 @@ tool=$(printf '%s' "$payload" | jq -r '.tool_name // empty')
 cwd=$(printf '%s' "$payload" | jq -r '.cwd // empty')
 
 case "$event" in
-  pre_tool_call|post_tool_call|pre_verify)
+  pre_tool_call|post_tool_call|pre_verify|pre_llm_call)
     state="working"
     ;;
   post_llm_call|agent_loop_stopped|subagent_stop)

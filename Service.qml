@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Agent Pet — service entry point.
+// AI Desktop Agent — service entry point.
 //
 // Owns the configuration, the event socket, the session table and the state
 // machine. One transparent layer-shell window per screen is created from here.
@@ -31,8 +31,9 @@ Scope {
   property string configError: ""
   property bool hidden: false
   // Master switch, exposed to the bar widget and `omarchy-shell agent-pet toggle`.
-  // OFF = pet never shows; ON = pet follows auto-hide (idle hides, work shows).
-  property bool enabled: true
+  // OFF = pet never shows and the bell never rings; ON = pet follows auto-hide
+  // (idle hides, work shows). Reads from user config so "off" survives reloads.
+  property bool enabled: config.enabled !== false
   // Set by the pet window while the user drags it (auto-hide stands down).
   property bool dragging: false
 
@@ -61,19 +62,55 @@ Scope {
   // moment one starts. Set `"autoHide": false` in ~/.config/agent-pet/config.json
   // to keep the pet on screen at all times.
   readonly property bool autoHide: config.autoHide !== false
-  // Bell sound: played on "done". Config `bellSound` overrides the bundled
-  // assets/bell.wav (absolute path or path relative to the plugin dir); set
-  // `"bellSound": "off"` to silence the bell. `bellVolume` is 0.0–1.0.
+  // Bell sound: config `bellSound` overrides everything ("off" = silent).
+  // Otherwise each agent has its own sound at assets/sounds/<agent>.wav;
+  // the original bundled assets/bell.wav is the final fallback.
   readonly property string bellSoundPath: {
     var s = String(config.bellSound || "")
-    if (s === "" || s === "off") return root.pluginDir + "/assets/bell.wav"
-    return s.charAt(0) === "/" ? s : root.pluginDir + "/" + s
+    if (s === "off") return root.pluginDir + "/assets/bell.wav"
+    if (s !== "") return s.charAt(0) === "/" ? s : root.pluginDir + "/" + s
+    return root.pluginDir + "/assets/sounds/" + root.agent + ".wav"
   }
   readonly property bool bellEnabled: String(config.bellSound || "") !== "off"
+  // Master sound switch, saved in ~/.config/agent-pet/config.json. Set
+  // "sound": false to silence the bell without hiding the robot.
+  readonly property bool soundEnabled: config.sound !== false && root.bellEnabled
+  // Public name used by the bar widget/panel (avoids pointing at soundEnabled).
+  readonly property bool sound: root.soundEnabled
   readonly property real bellVolume: Math.max(0, Math.min(1, Number(config.bellVolume) || 0.9))
+  // Selected pet design. Sprites live in assets/webp/<agent>/{waiting,working,done}.webp.
+  readonly property var agents: ["nox-lantern", "kettlebot", "orbital-finch", "prism-pebble", "original-robot"]
+  readonly property string agent: {
+    var want = String(config.agent || "nox-lantern")
+    return root.agents.indexOf(want) >= 0 ? want : "nox-lantern"
+  }
+  // Random-agent mode: pick a different pet for each fresh task.
+  property bool randomAgent: false
+
+  function pickRandomAgent() {
+    var list = root.agents
+    if (!list.length) return root.agent
+    var i = Math.floor(Math.random() * list.length)
+    return root.setAgent(list[i])
+  }
+
+  function setRandom(on) {
+    var value = !!(on === true || on === "on" || on === "true" || on === "1")
+    root.randomAgent = value
+    root.writeConfigValue("randomAgent", value ? "true" : "false", true)
+    if (value) root.pickRandomAgent()
+    return value ? "random on" : "random off"
+  }
+
+  // Right-click dismissal. Stays down until a new busy event arrives.
+  property bool dismissed: false
+  function dismiss() {
+    root.dismissed = true
+    root.hidden = true
+  }
 
   function playBell() {
-    if (!root.ready || !root.bellEnabled) return
+    if (!root.ready || !root.enabled || !root.soundEnabled) return
     Quickshell.execDetached(["/usr/sbin/pw-play", "--volume", String(root.bellVolume),
       root.bellSoundPath])
   }
@@ -101,6 +138,7 @@ Scope {
       }
     }
     config = merged
+    root.randomAgent = config.randomAgent === true
     ready = true
   }
 
@@ -144,6 +182,9 @@ Scope {
     if (!ev || typeof ev !== "object") return
 
     var agent = String(ev.agent || "agent")
+    // Only the two real coding agents can drive the pet. IPC is kept for
+    // testing/debugging via `omarchy-shell agent-pet send`.
+    if (agent !== "hermes" && agent !== "opencode" && agent !== "ipc") return
     var sid = String(ev.session || "default")
     var key = agent + ":" + sid
     var state = String(ev.state || "working")
@@ -165,7 +206,14 @@ Scope {
         }
       }
     } else {
-      next[key] = {
+    // A fresh busy event means the user wants the robot back after a
+    // right-click dismissal. In random mode, pick a new pet for this task.
+    if (state === "working") {
+      root.dismissed = false
+      if (root.randomAgent && !(next[key] && next[key].state === "working"))
+        root.pickRandomAgent()
+    }
+    next[key] = {
         agent: agent,
         session: sid,
         state: state,
@@ -179,7 +227,8 @@ Scope {
     // emits several finish events per turn end (agent_loop_stopped,
     // subagent_stop, on_session_end), so absorb a burst: only the first
     // finish within 3 s starts the ring sequence.
-    if (state === "done" || state === "error" || state === "end" || state === "idle") {
+    if (root.enabled && root.soundEnabled
+        && (state === "done" || state === "error" || state === "end" || state === "idle")) {
       if (Date.now() - root.lastRingAt > 3000) {
         root.bellRingsDone = 1
         root.playBell()
@@ -228,15 +277,15 @@ Scope {
     if (detail !== petDetail) petDetail = detail
 
     // ------------------------------------------------------------ visibility
-    // Auto-hide: show while agent-y work is live, or while resting off a
-    // recently finished session (restTtl). OFF switch pins it hidden; a
-    // mid-drag pet stays put.
-    if (!root.enabled) {
+    // Show ONLY while a Hermes/OpenCode turn is actively working. Finished
+    // sessions, the rest window and right-click dismissal all keep it away.
+    var busy = best !== null && best.state === "working"
+    if (!root.enabled || root.dismissed || !busy) {
       root.hidden = true
     } else if (root.dragging) {
       // leave it where it is; next tick after release re-evaluates
     } else {
-      root.hidden = !(best !== null || resting || finished)
+      root.hidden = false
     }
   }
 
@@ -259,6 +308,12 @@ Scope {
     repeat: true
     running: root.ready
     onTriggered: root.recompute()
+  }
+
+  Process {
+    id: configWriter
+    command: []
+    running: false
   }
 
   // ---------------------------------------------------------------- socket
@@ -288,14 +343,49 @@ Scope {
   // Functions the service exposes directly (used by the bar widget too):
   function toggle() {
     root.enabled = !root.enabled
+    root.writeConfig("enabled", root.enabled)
     root.recompute()
     return root.enabled ? "enabled" : "disabled"
   }
 
   function setEnabled(on) {
     root.enabled = !!(on === true || on === "on" || on === "true" || on === "1")
+    root.writeConfig("enabled", root.enabled)
     root.recompute()
     return root.enabled ? "enabled" : "disabled"
+  }
+
+  function setSound(on) {
+    var value = !!(on === true || on === "on" || on === "true" || on === "1")
+    // Keep the user's own bellSound path/volume; only the master switch changes.
+    var path = root.userConfigPath
+    configWriter.command = ["python3", "-c",
+      "import json,sys,os; p=sys.argv[1]; d=json.load(open(p)) if os.path.exists(p) else {}; d['sound']=(sys.argv[2]=='true'); open(p,'w').write(json.dumps(d,indent=2)+'\\n')",
+      path, value ? "true" : "false"]
+    configWriter.running = true
+    return value ? "sound on" : "sound off"
+  }
+
+  function writeConfig(key, value) {
+    root.writeConfigValue(key, value ? "true" : "false", true)
+  }
+
+  // Generic writer: strings (agent name) need JSON quoting, booleans don't.
+  function writeConfigValue(key, value, isBool) {
+    configWriter.command = ["python3", "-c",
+      "import json,sys,os; p=sys.argv[1]; d=json.load(open(p)) if os.path.exists(p) else {}; "
+      + "v=(sys.argv[3]=='true') if sys.argv[4]=='bool' else sys.argv[3]; "
+      + "d[sys.argv[2]]=v; open(p,'w').write(json.dumps(d,indent=2)+'\\n')",
+      root.userConfigPath, key, String(value), isBool ? "bool" : "string"]
+    configWriter.running = true
+  }
+
+  function setAgent(name) {
+    var want = String(name || "")
+    if (root.agents.indexOf(want) < 0) return root.agent
+    config = Object.assign({}, config, { agent: want })
+    root.writeConfigValue("agent", want, false)
+    return root.agent
   }
 
   IpcHandler {
@@ -305,6 +395,12 @@ Scope {
       return JSON.stringify({
         ready: root.ready,
         enabled: root.enabled,
+        agent: root.agent,
+        agents: root.agents,
+        randomAgent: root.randomAgent,
+        bellSound: root.bellSoundPath,
+        sound: root.soundEnabled,
+        dismissed: root.dismissed,
         hidden: root.hidden,
         autoHide: root.autoHide,
         configError: root.configError,
@@ -332,6 +428,23 @@ Scope {
 
     function setEnabled(on: string): string {
       return root.setEnabled(on)
+    }
+
+    function setSound(on: string): string {
+      return root.setSound(on)
+    }
+
+    function setAgent(name: string): string {
+      return root.setAgent(name)
+    }
+
+    function setRandom(on: string): string {
+      return root.setRandom(on)
+    }
+
+    function dismiss(): string {
+      root.dismiss()
+      return "hidden"
     }
 
     function reload(): string {

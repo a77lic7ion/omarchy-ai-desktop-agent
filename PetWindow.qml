@@ -36,8 +36,8 @@ PanelWindow {
     service: win.service
     areaW: area.width
     areaH: area.height
-    onXChanged: win.syncGeometry()
-    onYChanged: win.syncGeometry()
+    onXChanged: { win.syncGeometry(); win.refreshInputRegion() }
+    onYChanged: { win.syncGeometry(); win.refreshInputRegion() }
     Component.onCompleted: win.syncGeometry()
   }
 
@@ -54,6 +54,35 @@ PanelWindow {
     }
   }
 
-  mask: Region { item: win.service && !win.service.hidden ? pet.hitAreaItem : null }
-  onVisibleChanged: if (win.visible) win.syncGeometry()
+  // Quickshell documents that a Region sometimes needs an explicit changed()
+  // when its geometry moves. Write the numbers imperatively rather than
+  // binding them, so no cached binding can keep the old input rectangle.
+  Region {
+    id: inputRegion
+  }
+
+  function refreshInputRegion() {
+    inputRegion.x = Math.round(pet.bodyX)
+    inputRegion.y = Math.round(pet.bodyY)
+    inputRegion.width = Math.round(pet.bodyW)
+    inputRegion.height = Math.round(pet.bodyH)
+    inputRegion.changed()
+  }
+
+  Component.onCompleted: win.refreshInputRegion()
+
+  Timer {
+    interval: 250
+    running: true
+    repeat: true
+    onTriggered: if (win.visible) win.refreshInputRegion()
+  }
+
+  mask: win.service && !win.service.hidden ? inputRegion : null
+  onVisibleChanged: {
+    if (win.visible) {
+      win.syncGeometry()
+      win.refreshInputRegion()
+    }
+  }
 }

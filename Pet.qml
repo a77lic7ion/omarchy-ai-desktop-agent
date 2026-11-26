@@ -47,7 +47,7 @@ Item {
   AnimatedImage {
     id: sprite
     anchors.fill: parent
-    source: Qt.resolvedUrl("assets/webp/" + pet.clipName + ".webp")
+    source: Qt.resolvedUrl("assets/webp/" + pet.service.agent + "/" + pet.clipName + ".webp")
     fillMode: Image.PreserveAspectFit
     asynchronous: true
     cache: false
@@ -64,20 +64,32 @@ Item {
     height: pet.height * (247 / 270)
   }
 
-  // Exposed so the window can mask input to the body only.
+  // Exposed so the window can mask input to the body only. Plain numbers are
+  // used for the region geometry — a Region's `item` can go stale when the
+  // item moves, while x/y/width/height plus changed() always follow.
   readonly property Item hitAreaItem: hitArea
+  readonly property real bodyX: pet.x + pet.width * (149 / 480)
+  readonly property real bodyY: pet.y
+  readonly property real bodyW: pet.width * (181 / 480)
+  readonly property real bodyH: pet.height * (247 / 270)
 
   MouseArea {
     anchors.fill: parent
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor
     drag.target: pet
     drag.axis: Drag.XAndYAxis
-    drag.minimumX: -pet.width * 0.45
-    drag.maximumX: pet.areaW - pet.width * 0.55
-    drag.minimumY: 0
-    drag.maximumY: pet.floorY
+    // Allow a full-screen drag; gravity still lands it on the floor on release.
+    drag.minimumX: -pet.width * 0.9
+    drag.maximumX: pet.areaW - pet.width * 0.1
+    drag.minimumY: -pet.height
+    drag.maximumY: pet.areaH
 
     onPressed: mouse => {
+      if (mouse.button === Qt.RightButton) {
+        pet.service.dismiss()
+        return
+      }
       pet.dragging = true
       pet.service.dragging = true
       pet.vx = 0
@@ -100,7 +112,8 @@ Item {
       pet.lastT = now
     }
 
-    onReleased: {
+    onReleased: mouse => {
+      if (mouse.button === Qt.RightButton) return
       pet.dragging = false
       pet.service.dragging = false
       var p = pet.service.throwPower
@@ -119,8 +132,8 @@ Item {
   }
 
   function clampX() {
-    var minX = -pet.width * 0.45
-    var maxX = pet.areaW - pet.width * 0.55
+    var minX = -pet.width * 0.9
+    var maxX = pet.areaW - pet.width * 0.1
     if (pet.x < minX) {
       pet.x = minX
       pet.vx = -pet.vx * 0.45
