@@ -62,10 +62,13 @@ PanelWindow {
   }
 
   function refreshInputRegion() {
-    inputRegion.x = Math.round(pet.bodyX)
-    inputRegion.y = Math.round(pet.bodyY)
-    inputRegion.width = Math.round(pet.bodyW)
-    inputRegion.height = Math.round(pet.bodyH)
+    // Pad the click mask while dragging so a fast drag can't slip the pointer
+    // outside the region and drop the implicit grab (which loses the release).
+    var pad = win.service && win.service.dragging ? 48 : 0
+    inputRegion.x = Math.round(pet.bodyX) - pad
+    inputRegion.y = Math.round(pet.bodyY) - pad
+    inputRegion.width = Math.round(pet.bodyW) + pad * 2
+    inputRegion.height = Math.round(pet.bodyH) + pad * 2
     inputRegion.changed()
   }
 

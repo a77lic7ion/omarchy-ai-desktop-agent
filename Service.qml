@@ -9,7 +9,7 @@ import Quickshell.Io
 //
 // Events arrive as one JSON object per line on $XDG_RUNTIME_DIR/agent-pet/events.sock:
 //   {"agent":"hermes","session":"abc","state":"working","detail":"Bash"}
-// state is one of: working | waiting | done | idle
+// state is one of: working | waiting | done | error | idle
 //   idle removes the session from the table.
 Scope {
   id: root
@@ -58,6 +58,10 @@ Scope {
   // Last time we actually rang, so a burst of finish events (Hermes emits
   // several per turn end) rings once, not once per event.
   property double lastRingAt: 0
+  // Same burst protection for the three new cues.
+  property double lastStartAt: 0
+  property double lastFailAt: 0
+  property double lastWaitAt: 0
   // When enabled, hide the pet while no agent session is live; show it the
   // moment one starts. Set `"autoHide": false` in ~/.config/agent-pet/config.json
   // to keep the pet on screen at all times.
@@ -78,11 +82,41 @@ Scope {
   // Public name used by the bar widget/panel (avoids pointing at soundEnabled).
   readonly property bool sound: root.soundEnabled
   readonly property real bellVolume: Math.max(0, Math.min(1, Number(config.bellVolume) || 0.9))
+
+  // Event sounds: start of a job, a failure, and an agent waiting on the user.
+  // "" or "off" = no sound; a relative path resolves against the plugin dir.
+  readonly property string startSoundPath: resolveSound(config.startSound, "")
+  readonly property string failedSoundPath: resolveSound(config.failedSound, "")
+  readonly property string waitingSoundPath: resolveSound(config.waitingSound, "")
+  readonly property real eventVolume: Math.max(0, Math.min(1, Number(config.eventVolume) || 0.7))
+  // User sound library: ~/.config/agent-pet/sounds. bin/sound-list refreshes
+  // index.json; the panel lists it and offers Open Folder.
+  readonly property string soundLibrary: root.home + "/.config/agent-pet/sounds"
+  readonly property string soundIndexPath: root.soundLibrary + "/index.json"
+  property var soundFiles: []
+  // Completion cue: ""/"agent" = selected pet's bell, "off" = silent,
+  // anything else = a sound file path.
+  readonly property string completionSound: String(config.completionSound || "")
+  readonly property string completionSoundPath: {
+    var s = String(config.completionSound || "")
+    if (s === "off") return ""
+    if (s === "agent" || s === "") return root.bellSoundPath
+    return s.charAt(0) === "/" ? s : root.pluginDir + "/" + s
+  }
+
+  function resolveSound(value, fallback) {
+    var s = String(value || "")
+    if (s === "off") return ""
+    if (s === "") return fallback
+    return s.charAt(0) === "/" ? s : root.pluginDir + "/" + s
+  }
   // Selected pet design. Sprites live in assets/webp/<agent>/{waiting,working,done}.webp.
-  readonly property var agents: ["nox-lantern", "kettlebot", "orbital-finch", "prism-pebble", "original-robot"]
+  readonly property var agents: ["agent-orc", "agent-ai-e"]
   readonly property string agent: {
-    var want = String(config.agent || "nox-lantern")
-    return root.agents.indexOf(want) >= 0 ? want : "nox-lantern"
+    var want = String(config.agent || "agent-orc")
+    // Backwards compatibility with the old id for the robot design.
+    if (want === "original-robot") want = "agent-ai-e"
+    return root.agents.indexOf(want) >= 0 ? want : "agent-orc"
   }
   // Random-agent mode: pick a different pet for each fresh task.
   property bool randomAgent: false
@@ -109,10 +143,14 @@ Scope {
     root.hidden = true
   }
 
-  function playBell() {
+  function playSound(path, volume) {
+    if (!path || path === "off") return
     if (!root.ready || !root.enabled || !root.soundEnabled) return
-    Quickshell.execDetached(["/usr/sbin/pw-play", "--volume", String(root.bellVolume),
-      root.bellSoundPath])
+    Quickshell.execDetached(["/usr/sbin/pw-play", "--volume", String(volume), path])
+  }
+
+  function playBell() {
+    root.playSound(root.bellSoundPath, root.bellVolume)
   }
 
   function rebuildConfig() {
@@ -140,6 +178,7 @@ Scope {
     config = merged
     root.randomAgent = config.randomAgent === true
     ready = true
+    root.refreshSounds()
   }
 
   FileView {
@@ -158,6 +197,62 @@ Scope {
     onFileChanged: reload()
     onLoaded: root.rebuildConfig()
     onLoadFailed: root.rebuildConfig()
+  }
+
+  FileView {
+    id: soundIndex
+    path: root.soundIndexPath
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.loadSoundFiles()
+    onFileChanged: root.loadSoundFiles()
+    onLoadFailed: root.soundFiles = []
+  }
+
+  function loadSoundFiles() {
+    if (!soundIndex.loaded) return
+    try {
+      var arr = JSON.parse(soundIndex.text())
+      root.soundFiles = Array.isArray(arr) ? arr : []
+    } catch (e) {
+      root.soundFiles = []
+    }
+  }
+
+  function refreshSounds() {
+    Quickshell.execDetached([root.pluginDir + "/bin/sound-list", root.soundIndexPath])
+    Qt.callLater(function () { if (soundIndex.reload) soundIndex.reload() }, 250)
+  }
+
+  function openSoundFolder() {
+    root.refreshSounds()
+    Quickshell.execDetached(["xdg-open", root.soundLibrary])
+    return "opened " + root.soundLibrary
+  }
+
+  // Panel-side writers. Key allowlist keeps the panel from writing arbitrary
+  // config keys; values are file paths or the special "agent"/"off" tokens.
+  function setSoundEvent(key, value) {
+    var k = String(key || "")
+    if (["startSound", "waitingSound", "completionSound"].indexOf(k) < 0)
+      return "unknown sound key"
+    root.writeConfigValue(k, String(value || ""), false)
+    return "saved " + k
+  }
+
+  function previewSound(key, value) {
+    var k = String(key || "")
+    var v = String(value || "")
+    var path = ""
+    if (k === "startSound" || k === "waitingSound") path = v
+    else if (k === "completionSound") {
+      if (v === "off") path = ""
+      else if (v === "agent" || v === "") path = root.bellSoundPath
+      else path = v.charAt(0) === "/" ? v : root.pluginDir + "/" + v
+    }
+    if (!path) return "silent"
+    root.playSound(path, root.eventVolume)
+    return "preview"
   }
 
   // ------------------------------------------------------------ session table
@@ -191,6 +286,8 @@ Scope {
 
     var next = ({})
     for (var k in sessions) next[k] = sessions[k]
+    var prev = next[key] ? next[key].state : ""
+    var now = Date.now()
 
     // "idle"/"end" (Hermes fires this on session end after a completed task)
     // means the work is over: keep the row, flip it to done so the rest
@@ -222,17 +319,44 @@ Scope {
       }
     }
 
-    // A finish (turn over, session end, failure) rings the bell: once now,
-    // then again every bellInterval until bellRings total have rung. Hermes
-    // emits several finish events per turn end (agent_loop_stopped,
-    // subagent_stop, on_session_end), so absorb a burst: only the first
-    // finish within 3 s starts the ring sequence.
+    // New cues, each with burst protection: agents emit several events per
+    // turn. `waiting` here means an actual permission/attention event, never
+    // the resting pose that recompute() falls back to when nothing is live.
+    var live = root.enabled && !root.dismissed && root.soundEnabled
+    var failed = state === "error" || state === "failed" || state === "failure"
+
+    if (live && state === "working" && prev !== "working"
+        && now - root.lastStartAt > 3000) {
+      root.lastStartAt = now
+      root.playSound(root.startSoundPath, root.eventVolume)
+    }
+    if (live && state === "waiting" && prev !== "waiting"
+        && now - root.lastWaitAt > 3000) {
+      root.lastWaitAt = now
+      root.playSound(root.waitingSoundPath, root.eventVolume)
+    }
+    if (live && failed && prev !== state && now - root.lastFailAt > 3000) {
+      root.lastFailAt = now
+      root.playSound(root.failedSoundPath, root.eventVolume)
+    }
+
+    // A finished turn (but not a failure — that has its own sound) rings the
+    // bell: once now, then again every bellInterval until bellRings total have
+    // rung. Hermes emits several finish events per turn end, so absorb a burst.
     if (root.enabled && root.soundEnabled
-        && (state === "done" || state === "error" || state === "end" || state === "idle")) {
-      if (Date.now() - root.lastRingAt > 3000) {
+        && (state === "done" || state === "end" || state === "idle")
+        && now - root.lastFailAt > 3000) {
+      if (now - root.lastRingAt > 3000) {
         root.bellRingsDone = 1
-        root.playBell()
-        root.lastRingAt = Date.now()
+        var cs = String(root.config.completionSound || "")
+        if (cs === "off") {
+          // Deliberately silent completion: advance the ring sequence anyway.
+        } else if (cs === "agent" || cs === "") {
+          root.playBell()
+        } else {
+          root.playSound(root.completionSoundPath, root.eventVolume)
+        }
+        root.lastRingAt = now
         bellTimer.stop()
         bellTimer.start()
       }
@@ -277,13 +401,13 @@ Scope {
     if (detail !== petDetail) petDetail = detail
 
     // ------------------------------------------------------------ visibility
-    // Show ONLY while a Hermes/OpenCode turn is actively working. Finished
-    // sessions, the rest window and right-click dismissal all keep it away.
-    var busy = best !== null && best.state === "working"
-    if (!root.enabled || root.dismissed || !busy) {
+    // Show while a turn is working or waiting on the user, while the done pose
+    // is held, and through the rest window afterwards (waiting pose). With
+    // autoHide off the pet stays on screen even when nothing is live.
+    var busy = best !== null && (best.state === "working" || best.state === "waiting")
+    var show = !root.autoHide || busy || resting
+    if (!root.enabled || root.dismissed || !show) {
       root.hidden = true
-    } else if (root.dragging) {
-      // leave it where it is; next tick after release re-evaluates
     } else {
       root.hidden = false
     }
@@ -398,9 +522,18 @@ Scope {
         agent: root.agent,
         agents: root.agents,
         randomAgent: root.randomAgent,
+        startSoundRaw: root.config.startSound || "",
+        waitingSoundRaw: root.config.waitingSound || "",
+        completionSound: root.completionSound,
+        soundFiles: root.soundFiles,
         bellSound: root.bellSoundPath,
+        startSound: root.startSoundPath,
+        failedSound: root.failedSoundPath,
+        waitingSound: root.waitingSoundPath,
+        eventVolume: root.eventVolume,
         sound: root.soundEnabled,
         dismissed: root.dismissed,
+        dragging: root.dragging,
         hidden: root.hidden,
         autoHide: root.autoHide,
         configError: root.configError,
@@ -440,6 +573,23 @@ Scope {
 
     function setRandom(on: string): string {
       return root.setRandom(on)
+    }
+
+    function setSoundEvent(key: string, value: string): string {
+      return root.setSoundEvent(key, value)
+    }
+
+    function previewSound(key: string, value: string): string {
+      return root.previewSound(key, value)
+    }
+
+    function openSoundsFolder(): string {
+      return root.openSoundFolder()
+    }
+
+    function refreshSounds(): string {
+      root.refreshSounds()
+      return "refreshed"
     }
 
     function dismiss(): string {

@@ -40,6 +40,10 @@ BarWidget {
   function setSound(on) { root.invoke("setSound", [on ? "on" : "off"]) }
   function setAgent(name) { root.invoke("setAgent", [name]) }
   function setRandom(on) { root.invoke("setRandom", [on ? "on" : "off"]) }
+  function setSoundEvent(key, value) { root.invoke("setSoundEvent", [key, value]) }
+  function previewSound(key, value) { root.invoke("previewSound", [key, value]) }
+  function openSoundsFolder() { root.invoke("openSoundsFolder", []) }
+  function refreshSounds() { root.invoke("refreshSounds", []) }
   function dismiss() { root.invoke("dismiss", []) }
   function reload() { root.invoke("reload", []) }
 

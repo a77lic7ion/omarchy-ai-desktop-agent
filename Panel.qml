@@ -17,6 +17,21 @@ Panel {
   readonly property color secondary: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.82)
   readonly property var svc: root.hostWidget ? root.hostWidget.service : null
 
+  property string pendingStart: ""
+  property string pendingWait: ""
+  property string pendingComplete: ""
+  property string soundStatus: ""
+
+  readonly property var startOptions: root.svc
+    ? [{ value: "", label: "None (silent)" }].concat(root.svc.soundFiles)
+    : [{ value: "", label: "None (silent)" }]
+  readonly property var waitOptions: root.svc
+    ? [{ value: "", label: "None (silent)" }].concat(root.svc.soundFiles)
+    : [{ value: "", label: "None (silent)" }]
+  readonly property var completeOptions: root.svc
+    ? [{ value: "agent", label: "Agent bell (current)" }, { value: "off", label: "Silent" }].concat(root.svc.soundFiles)
+    : [{ value: "agent", label: "Agent bell (current)" }, { value: "off", label: "Silent" }]
+
   readonly property string statusText: {
     if (!root.svc) return "Service starting…"
     if (!root.svc.enabled) return "Off — robot hidden"
@@ -26,11 +41,60 @@ Panel {
   }
 
   function open() {
+    root.refreshSounds()
+    root.syncPending()
     controller.show()
     Qt.callLater(function () { catcher.forceActiveFocus() })
   }
   function close() { controller.hide() }
   function toggle() { root.opened ? root.close() : root.open() }
+
+  function syncPending() {
+    if (!root.svc) return
+    root.pendingStart = root.svc.startSoundRaw || ""
+    root.pendingWait = root.svc.waitingSoundRaw || ""
+    root.pendingComplete = root.svc.completionSound === "" ? "agent" : root.svc.completionSound
+    root.soundStatus = ""
+  }
+
+  function refreshSounds() {
+    if (!root.hostWidget) return
+    root.hostWidget.refreshSounds()
+    root.syncPending()
+  }
+
+  function openSoundsFolder() {
+    if (!root.hostWidget) return
+    root.hostWidget.openSoundsFolder()
+    root.soundStatus = "Opened the sound folder"
+  }
+
+  function saveSound(key) {
+    if (!root.hostWidget) return
+    var value = key === "startSound" ? root.pendingStart
+              : key === "waitingSound" ? root.pendingWait
+              : root.pendingComplete
+    root.soundStatus = root.hostWidget.setSoundEvent(key, value)
+  }
+
+  // Write every pending sound choice in one pass, then re-read the config so
+  // the service applies it immediately and it survives the next boot.
+  function saveConfig() {
+    if (!root.hostWidget) return
+    root.hostWidget.setSoundEvent("startSound", root.pendingStart)
+    root.hostWidget.setSoundEvent("waitingSound", root.pendingWait)
+    root.hostWidget.setSoundEvent("completionSound", root.pendingComplete)
+    root.hostWidget.reload()
+    root.soundStatus = "Config saved to ~/.config/agent-pet/config.json"
+  }
+
+  function previewSound(key) {
+    if (!root.hostWidget) return
+    var value = key === "startSound" ? root.pendingStart
+              : key === "waitingSound" ? root.pendingWait
+              : root.pendingComplete
+    root.hostWidget.previewSound(key, value)
+  }
 
   function setAgent(on) { if (root.hostWidget) root.hostWidget.setAgent(on) }
   function setRandom(on) { if (root.hostWidget) root.hostWidget.setRandom(on) }
@@ -46,9 +110,9 @@ Panel {
     open: root.opened
     focusTarget: catcher
     contentWidth: popout.fittedContentWidth(Style.space(360))
-    // Five agent rows + toggles need more room than the old 420 cap; the
-    // panel still respects the screen's availableCardHeight.
-    contentHeight: popout.fittedContentHeight(body.implicitHeight, Style.space(720))
+    // Content is capped high; KeyboardPanel also respects the screen's
+    // availableCardHeight. The panel must never cut off the Save button.
+    contentHeight: popout.fittedContentHeight(body.implicitHeight, Style.space(1100))
 
     PanelKeyCatcher {
       id: catcher
@@ -102,6 +166,182 @@ Panel {
           onClicked: root.setSound(!checked)
         }
 
+        Text {
+          width: parent.width
+          text: "Sounds"
+          color: Color.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          font.bold: true
+        }
+
+        Text {
+          width: parent.width
+          text: "Choose, preview and save each cue."
+          color: root.secondary
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+        }
+
+        Column {
+          width: parent.width
+          spacing: 6
+
+          Column {
+            width: parent.width
+            spacing: 3
+
+            Row {
+              width: parent.width
+              spacing: 6
+
+              Text {
+                width: parent.width - 104
+                text: "Starting work"
+                color: Color.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                font.bold: true
+                elide: Text.ElideRight
+              }
+
+              Row {
+                spacing: 4
+                Button {
+                  text: "Play"
+                  fontSize: Style.font.caption
+                  fontFamily: root.fontFamily
+                  onClicked: root.previewSound("startSound")
+                }
+                Button {
+                  text: "Save"
+                  fontSize: Style.font.caption
+                  fontFamily: root.fontFamily
+                  onClicked: root.saveSound("startSound")
+                }
+              }
+            }
+
+            Dropdown {
+              width: parent.width
+              label: ""
+              value: root.pendingStart
+              options: root.startOptions
+              fontFamily: root.fontFamily
+              onChanged: function (v) { root.pendingStart = v }
+            }
+          }
+
+          Column {
+            width: parent.width
+            spacing: 3
+
+            Row {
+              width: parent.width
+              spacing: 6
+
+              Text {
+                width: parent.width - 104
+                text: "Waiting for you"
+                color: Color.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                font.bold: true
+                elide: Text.ElideRight
+              }
+
+              Row {
+                spacing: 4
+                Button {
+                  text: "Play"
+                  fontSize: Style.font.caption
+                  fontFamily: root.fontFamily
+                  onClicked: root.previewSound("waitingSound")
+                }
+                Button {
+                  text: "Save"
+                  fontSize: Style.font.caption
+                  fontFamily: root.fontFamily
+                  onClicked: root.saveSound("waitingSound")
+                }
+              }
+            }
+
+            Dropdown {
+              width: parent.width
+              label: ""
+              value: root.pendingWait
+              options: root.waitOptions
+              fontFamily: root.fontFamily
+              onChanged: function (v) { root.pendingWait = v }
+            }
+          }
+
+          Column {
+            width: parent.width
+            spacing: 3
+
+            Row {
+              width: parent.width
+              spacing: 6
+
+              Text {
+                width: parent.width - 104
+                text: "Work complete"
+                color: Color.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                font.bold: true
+                elide: Text.ElideRight
+              }
+
+              Row {
+                spacing: 4
+                Button {
+                  text: "Play"
+                  fontSize: Style.font.caption
+                  fontFamily: root.fontFamily
+                  onClicked: root.previewSound("completionSound")
+                }
+                Button {
+                  text: "Save"
+                  fontSize: Style.font.caption
+                  fontFamily: root.fontFamily
+                  onClicked: root.saveSound("completionSound")
+                }
+              }
+            }
+
+            Dropdown {
+              width: parent.width
+              label: ""
+              value: root.pendingComplete
+              options: root.completeOptions
+              fontFamily: root.fontFamily
+              onChanged: function (v) { root.pendingComplete = v }
+            }
+          }
+        }
+
+        Button {
+          width: parent.width
+          text: "Open Folder"
+          tooltipText: "Open ~/.config/agent-pet/sounds"
+          fontFamily: root.fontFamily
+          fontSize: Style.font.caption
+          onClicked: root.openSoundsFolder()
+        }
+
+        Text {
+          width: parent.width
+          text: root.soundStatus
+          color: root.secondary
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          visible: root.soundStatus !== ""
+        }
+
         PanelSeparator { foreground: Color.foreground }
 
         Text {
@@ -124,19 +364,16 @@ Panel {
           onClicked: root.setRandom(!checked)
         }
 
-        Column {
+        Flow {
           width: parent.width
-          spacing: 2
+          spacing: 4
 
           Repeater {
             model: root.svc ? root.svc.agents : []
             delegate: Button {
-              width: parent.width
-              text: modelData === "nox-lantern" ? "Nox Lantern"
-                  : modelData === "kettlebot" ? "Kettlebot"
-                  : modelData === "orbital-finch" ? "Orbital Finch"
-                  : modelData === "prism-pebble" ? "Prism Pebble"
-                  : modelData === "original-robot" ? "Original Robot" : modelData
+              width: (parent.width - 4) / 2
+              text: modelData === "agent-orc" ? "Agent Orc"
+                  : modelData === "agent-ai-e" ? "Agent AI-E" : modelData
               selected: root.svc && root.svc.agent === modelData
               leftAlign: true
               foreground: Color.foreground
@@ -175,9 +412,20 @@ Panel {
           }
         }
 
+        Button {
+          width: parent.width
+          text: "Save Config"
+          tooltipText: "Write pending sound choices to ~/.config/agent-pet/config.json"
+          fontFamily: root.fontFamily
+          fontSize: Style.font.bodySmall
+          accent: Color.accent
+          onClicked: root.saveConfig()
+        }
+
         Text {
           width: parent.width
-          text: "Settings are saved in ~/.config/agent-pet/config.json. "
+          text: "Use Save Config for pending sound picks. Settings are saved in "
+            + "~/.config/agent-pet/config.json and restored on boot. "
             + "Right-click the robot to dismiss it; drag it anywhere."
           color: root.secondary
           font.family: root.fontFamily

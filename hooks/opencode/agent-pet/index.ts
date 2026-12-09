@@ -74,8 +74,8 @@ function debug(type: string) {
 }
 
 // ------------------------------------------------------------------- classify
-// waiting = needs the user, working = busy, done = turn over (failures ring the
-// bell too). `session.status` is the authoritative source for all three.
+// waiting = needs the user, working = busy, done = turn over, error = failed.
+// `session.status` is the authoritative source for the first three.
 function classify(ev: any): string | null {
   const type = String(ev?.type ?? "")
   const data = ev?.data ?? {}
@@ -88,7 +88,8 @@ function classify(ev: any): string | null {
     return null
   }
   if (type === "session.idle") return "done"
-  if (type === "session.error" || type === "session.execution.failed") return "done"
+  if (type === "session.error" || type === "session.execution.failed"
+      || type === "session.step.failed" || type.endsWith(".error")) return "error"
   if (type === "permission.asked" || type === "permission.updated") return "waiting"
   if (type.startsWith("permission.")) return "working"
   if (type.startsWith("session.")) return "working"
@@ -125,7 +126,7 @@ export default {
     // not repeated, or the bell would never stop ringing.
     const heartbeat = setInterval(() => {
       for (const [session, state] of lastState) {
-        if (state === "done") continue
+        if (state === "done" || state === "error") continue
         send({ agent: "opencode", session, state })
       }
     }, 10000)

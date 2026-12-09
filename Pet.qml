@@ -74,6 +74,7 @@ Item {
   readonly property real bodyH: pet.height * (247 / 270)
 
   MouseArea {
+    id: dragArea
     anchors.fill: parent
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor
@@ -121,6 +122,26 @@ Item {
       pet.vy = Math.max(-2600, Math.min(2600, pet.dragVY)) * p
       var f = pet.floorNow()
       if (pet.y > f) pet.y = f
+    }
+
+    onCanceled: {
+      pet.dragging = false
+      pet.service.dragging = false
+    }
+  }
+
+  // A lost pointer grab (the compositor can drop it when the click mask moves
+  // under the cursor) means onReleased never arrives. Once the button is no
+  // longer held, drop the drag so the pet can't freeze mid-air or stay hidden.
+  Timer {
+    interval: 400
+    repeat: true
+    running: pet.dragging
+    onTriggered: {
+      if (!dragArea.pressed) {
+        pet.dragging = false
+        pet.service.dragging = false
+      }
     }
   }
 

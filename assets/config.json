@@ -15,5 +15,10 @@
   "restTtl": 900,
   "bellRings": 3,
   "bellInterval": 300,
-  "sound": true
+  "sound": true,
+  "startSound": "assets/sounds/start-job.wav",
+  "failedSound": "assets/sounds/failed.wav",
+  "waitingSound": "/usr/share/sounds/freedesktop/stereo/window-attention.oga",
+  "eventVolume": 0.7,
+  "completionSound": "agent"
 }
