@@ -83,11 +83,42 @@ Scope {
   readonly property bool sound: root.soundEnabled
   readonly property real bellVolume: Math.max(0, Math.min(1, Number(config.bellVolume) || 0.9))
 
+  // Per-pet sound overrides: config.agentSounds[agent][key] wins over the
+  // global key. Without an entry the global cue is used, so random-agent
+  // selection runs each pet's own defaults unless the user overrides them.
+  readonly property var agentSounds: (config.agentSounds && typeof config.agentSounds === "object") ? config.agentSounds : {}
+
+  function agentOverride(key) {
+    var pets = config.agentSounds
+    if (!pets || typeof pets !== "object") return null
+    var pet = pets[root.agent]
+    if (!pet || typeof pet !== "object") return null
+    var value = pet[key]
+    return value === undefined || value === null ? null : String(value)
+  }
+
+  function effectiveSoundRaw(key) {
+    var override = root.agentOverride(key)
+    return override !== null ? override : String(config[key] || "")
+  }
+
+  function effectiveSound(key, fallback) {
+    return root.resolveSound(root.effectiveSoundRaw(key), fallback)
+  }
+
+  function agentSoundRaw(key) {
+    return root.effectiveSoundRaw(key)
+  }
+
+  function agentSoundSource(key) {
+    return root.agentOverride(key) !== null ? "pet" : "global"
+  }
+
   // Event sounds: start of a job, a failure, and an agent waiting on the user.
   // "" or "off" = no sound; a relative path resolves against the plugin dir.
-  readonly property string startSoundPath: resolveSound(config.startSound, "")
-  readonly property string failedSoundPath: resolveSound(config.failedSound, "")
-  readonly property string waitingSoundPath: resolveSound(config.waitingSound, "")
+  readonly property string startSoundPath: root.effectiveSound("startSound", "")
+  readonly property string failedSoundPath: root.effectiveSound("failedSound", "")
+  readonly property string waitingSoundPath: root.effectiveSound("waitingSound", "")
   readonly property real eventVolume: Math.max(0, Math.min(1, Number(config.eventVolume) || 0.7))
   // User sound library: ~/.config/agent-pet/sounds. bin/sound-list refreshes
   // index.json; the panel lists it and offers Open Folder.
@@ -95,10 +126,10 @@ Scope {
   readonly property string soundIndexPath: root.soundLibrary + "/index.json"
   property var soundFiles: []
   // Completion cue: ""/"agent" = selected pet's bell, "off" = silent,
-  // anything else = a sound file path.
-  readonly property string completionSound: String(config.completionSound || "")
+  // anything else = a sound file path. Per-pet overrides win.
+  readonly property string completionSound: String(root.effectiveSoundRaw("completionSound"))
   readonly property string completionSoundPath: {
-    var s = String(config.completionSound || "")
+    var s = String(root.effectiveSoundRaw("completionSound"))
     if (s === "off") return ""
     if (s === "agent" || s === "") return root.bellSoundPath
     return s.charAt(0) === "/" ? s : root.pluginDir + "/" + s
@@ -111,7 +142,7 @@ Scope {
     return s.charAt(0) === "/" ? s : root.pluginDir + "/" + s
   }
   // Selected pet design. Sprites live in assets/webp/<agent>/{waiting,working,done}.webp.
-  readonly property var agents: ["agent-orc", "agent-ai-e"]
+  readonly property var agents: ["agent-orc", "agent-ai-e", "agent-paperclip"]
   readonly property string agent: {
     var want = String(config.agent || "agent-orc")
     // Backwards compatibility with the old id for the robot design.
@@ -255,6 +286,52 @@ Scope {
     return "preview"
   }
 
+  // Per-pet writers. These live under agentSounds.<agent> and override the
+  // global cues for that pet, including when random-agent mode selects it.
+  function setAgentSound(key, value) {
+    var k = String(key || "")
+    if (["startSound", "waitingSound", "failedSound", "completionSound"].indexOf(k) < 0)
+      return "unknown sound key"
+    var pet = String(root.agent || "")
+    configWriter.command = ["python3", "-c",
+      "import json,sys,os; p=sys.argv[1]; d=json.load(open(p)) if os.path.exists(p) else {}; a=d.setdefault('agentSounds',{}).setdefault(sys.argv[2],{}); a[sys.argv[3]]=sys.argv[4]; open(p,'w').write(json.dumps(d,indent=2)+'\\n')",
+      root.userConfigPath, pet, k, String(value || "")]
+    configWriter.running = true
+    return "saved " + k + " for " + pet
+  }
+
+  function setAgentSounds(startSound, waitingSound, completionSound) {
+    var pet = String(root.agent || "")
+    configWriter.command = ["python3", "-c",
+      "import json,sys,os; p=sys.argv[1]; d=json.load(open(p)) if os.path.exists(p) else {}; a=d.setdefault('agentSounds',{}).setdefault(sys.argv[2],{}); a['startSound']=sys.argv[3]; a['waitingSound']=sys.argv[4]; a['completionSound']=sys.argv[5]; open(p,'w').write(json.dumps(d,indent=2)+'\\n')",
+      root.userConfigPath, pet, String(startSound || ""), String(waitingSound || ""), String(completionSound || "")]
+    configWriter.running = true
+    return "saved sounds for " + pet
+  }
+
+  function resetAgentSounds() {
+    configWriter.command = ["python3", "-c",
+      "import json,sys,os; p=sys.argv[1]; d=json.load(open(p)) if os.path.exists(p) else {}; a=d.get('agentSounds',{}); a.pop(sys.argv[2],None); open(p,'w').write(json.dumps(d,indent=2)+'\\n')",
+      root.userConfigPath, String(root.agent || "")]
+    configWriter.running = true
+    return "global sounds restored for " + root.agent
+  }
+
+  function previewAgentSound(key, value) {
+    var k = String(key || "")
+    var v = String(value || "")
+    var path = ""
+    if (k === "startSound" || k === "waitingSound" || k === "failedSound") path = v
+    else if (k === "completionSound") {
+      if (v === "off") path = ""
+      else if (v === "agent" || v === "") path = root.bellSoundPath
+      else path = v.charAt(0) === "/" ? v : root.pluginDir + "/" + v
+    }
+    if (!path) return "silent"
+    root.playSound(path, root.eventVolume)
+    return "preview"
+  }
+
   // ------------------------------------------------------------ session table
   // key = agent + ":" + session. Kept as a fresh object on every change so QML
   // bindings that read it re-evaluate.
@@ -277,8 +354,7 @@ Scope {
     if (!ev || typeof ev !== "object") return
 
     var agent = String(ev.agent || "agent")
-    // Only the two real coding agents can drive the pet. IPC is kept for
-    // testing/debugging via `omarchy-shell agent-pet send`.
+    // Only the real coding events and the IPC test path drive the pet.
     if (agent !== "hermes" && agent !== "opencode" && agent !== "ipc") return
     var sid = String(ev.session || "default")
     var key = agent + ":" + sid
@@ -525,6 +601,10 @@ Scope {
         startSoundRaw: root.config.startSound || "",
         waitingSoundRaw: root.config.waitingSound || "",
         completionSound: root.completionSound,
+        agentSounds: root.config.agentSounds || {},
+        effectiveStartSound: root.startSoundPath,
+        effectiveWaitingSound: root.waitingSoundPath,
+        effectiveCompletionSound: root.completionSoundPath,
         soundFiles: root.soundFiles,
         bellSound: root.bellSoundPath,
         startSound: root.startSoundPath,
@@ -577,6 +657,22 @@ Scope {
 
     function setSoundEvent(key: string, value: string): string {
       return root.setSoundEvent(key, value)
+    }
+
+    function setAgentSound(key: string, value: string): string {
+      return root.setAgentSound(key, value)
+    }
+
+    function setAgentSounds(startSound: string, waitingSound: string, completionSound: string): string {
+      return root.setAgentSounds(startSound, waitingSound, completionSound)
+    }
+
+    function resetAgentSounds(): string {
+      return root.resetAgentSounds()
+    }
+
+    function previewAgentSound(key: string, value: string): string {
+      return root.previewAgentSound(key, value)
     }
 
     function previewSound(key: string, value: string): string {

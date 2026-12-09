@@ -60,6 +60,19 @@ omarchy-shell agent-pet dismiss            # same as right-click
 All changes persist to `~/.config/agent-pet/config.json`, which you can also
 edit directly.
 
+## Pets and sounds
+
+Three pet designs ship: **Agent Orc**, **Agent AI-E** and **AI Paperclip**.
+The panel's Agent row switches the active pet; with random-agent mode on, it
+picks one of the three for each turn.
+
+Sounds are per-pet. Open the panel, select a pet, and choose start, waiting and
+completion cues; these write `agentSounds` for that pet in
+`~/.config/agent-pet/config.json` and override the global cues. **Reset to
+global** removes that pet's overrides. Random mode uses the selected pet's
+overrides, so each pet can have its own defaults. `Agent bell` previews the
+selected pet's completion file.
+
 ## Remove
 
 ```sh
@@ -100,3 +113,4 @@ Defaults in `assets/config.json`, overridable per-user at
 | `bellInterval`| 300     | seconds between repeat bell rings             |
 | `bellSound`   | ""      | wav path ("off" = silent; "" = bundled assets/bell.wav) |
 | `bellVolume`  | 0.9     | bell volume 0.0–1.0                           |
+| `agentSounds` | {}      | per-pet overrides, e.g. `{"agent-paperclip":{"startSound":"...","waitingSound":"...","completionSound":"..."}}`; written by the panel |

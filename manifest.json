@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "ai.desktop-agent",
   "name": "AI Desktop Agent",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": "Omarchy community",
   "license": "MIT",
-  "description": "A small desk robot that appears while Hermes or OpenCode is busy, with auto-hide, a bar on/off switch, drag anywhere, and an optional bell.",
+  "description": "A small desk robot that appears while Hermes or OpenCode is busy, with auto-hide, a bar on/off switch, drag anywhere, three pet designs, and an optional bell.",
   "kinds": [
     "service",
     "bar-widget"

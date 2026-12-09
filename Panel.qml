@@ -21,6 +21,7 @@ Panel {
   property string pendingWait: ""
   property string pendingComplete: ""
   property string soundStatus: ""
+  property string lastAgent: ""
 
   readonly property var startOptions: root.svc
     ? [{ value: "", label: "None (silent)" }].concat(root.svc.soundFiles)
@@ -51,10 +52,12 @@ Panel {
 
   function syncPending() {
     if (!root.svc) return
-    root.pendingStart = root.svc.startSoundRaw || ""
-    root.pendingWait = root.svc.waitingSoundRaw || ""
-    root.pendingComplete = root.svc.completionSound === "" ? "agent" : root.svc.completionSound
+    root.pendingStart = root.svc.agentSoundRaw("startSound")
+    root.pendingWait = root.svc.agentSoundRaw("waitingSound")
+    var complete = root.svc.agentSoundRaw("completionSound")
+    root.pendingComplete = complete === "" ? "agent" : complete
     root.soundStatus = ""
+    root.lastAgent = root.svc.agent
   }
 
   function refreshSounds() {
@@ -74,18 +77,29 @@ Panel {
     var value = key === "startSound" ? root.pendingStart
               : key === "waitingSound" ? root.pendingWait
               : root.pendingComplete
-    root.soundStatus = root.hostWidget.setSoundEvent(key, value)
+    root.soundStatus = root.hostWidget.setAgentSound(key, value)
+  }
+
+  function resetSounds() {
+    if (!root.hostWidget) return
+    root.hostWidget.resetAgentSounds()
+    root.syncPending()
+    root.soundStatus = "Global sounds restored for " + (root.svc ? root.svc.agent : "")
   }
 
   // Write every pending sound choice in one pass, then re-read the config so
   // the service applies it immediately and it survives the next boot.
   function saveConfig() {
     if (!root.hostWidget) return
-    root.hostWidget.setSoundEvent("startSound", root.pendingStart)
-    root.hostWidget.setSoundEvent("waitingSound", root.pendingWait)
-    root.hostWidget.setSoundEvent("completionSound", root.pendingComplete)
+    if (typeof root.hostWidget.setAgentSounds === "function") {
+      root.hostWidget.setAgentSounds(root.pendingStart, root.pendingWait, root.pendingComplete)
+    } else {
+      root.hostWidget.setAgentSound("startSound", root.pendingStart)
+      root.hostWidget.setAgentSound("waitingSound", root.pendingWait)
+      root.hostWidget.setAgentSound("completionSound", root.pendingComplete)
+    }
     root.hostWidget.reload()
-    root.soundStatus = "Config saved to ~/.config/agent-pet/config.json"
+    root.soundStatus = "Saved for " + (root.svc ? root.svc.agent : "this pet") + " in ~/.config/agent-pet/config.json"
   }
 
   function previewSound(key) {
@@ -93,14 +107,28 @@ Panel {
     var value = key === "startSound" ? root.pendingStart
               : key === "waitingSound" ? root.pendingWait
               : root.pendingComplete
-    root.hostWidget.previewSound(key, value)
+    root.hostWidget.previewAgentSound(key, value)
   }
 
   function setAgent(on) { if (root.hostWidget) root.hostWidget.setAgent(on) }
+  function setEnabled(on) { if (root.hostWidget) root.hostWidget.setEnabled(on) }
   function setRandom(on) { if (root.hostWidget) root.hostWidget.setRandom(on) }
   function setSound(on) { if (root.hostWidget) root.hostWidget.setSound(on) }
   function dismiss() { if (root.hostWidget) root.hostWidget.dismiss() }
   function reload() { if (root.hostWidget) root.hostWidget.reload() }
+
+  // Keep the sound pickers in step when random-agent mode or a click switches pet.
+  Timer {
+    interval: 1000
+    running: root.svc !== null
+    onTriggered: {
+      if (!root.svc) return
+      if (root.svc.agent !== root.lastAgent) {
+        root.lastAgent = root.svc.agent
+        root.syncPending()
+      }
+    }
+  }
 
   KeyboardPanel {
     id: popout
@@ -152,7 +180,7 @@ Panel {
           foreground: Color.foreground
           accent: Color.accent
           fontFamily: root.fontFamily
-          onClicked: root.setAgent(!checked)
+          onClicked: root.setEnabled(!checked)
         }
 
         Toggle {
@@ -166,18 +194,31 @@ Panel {
           onClicked: root.setSound(!checked)
         }
 
-        Text {
+        Row {
           width: parent.width
-          text: "Sounds"
-          color: Color.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          font.bold: true
+          spacing: 6
+
+          Text {
+            width: parent.width - 150
+            text: "Sounds — " + (root.svc ? (root.svc.agent === "agent-paperclip" ? "AI Paperclip" : root.svc.agent) : "service")
+            color: Color.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            font.bold: true
+            elide: Text.ElideRight
+          }
+
+          Button {
+            text: "Reset to global"
+            fontSize: Style.font.caption
+            fontFamily: root.fontFamily
+            onClicked: root.resetSounds()
+          }
         }
 
         Text {
           width: parent.width
-          text: "Choose, preview and save each cue."
+          text: "Per-pet overrides for the selected robot. These win over the global cues."
           color: root.secondary
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
@@ -229,7 +270,10 @@ Panel {
               value: root.pendingStart
               options: root.startOptions
               fontFamily: root.fontFamily
-              onChanged: function (v) { root.pendingStart = v }
+              onChanged: function (v) {
+                root.pendingStart = v
+                root.hostWidget.setAgentSound("startSound", v)
+              }
             }
           }
 
@@ -274,7 +318,10 @@ Panel {
               value: root.pendingWait
               options: root.waitOptions
               fontFamily: root.fontFamily
-              onChanged: function (v) { root.pendingWait = v }
+              onChanged: function (v) {
+                root.pendingWait = v
+                root.hostWidget.setAgentSound("waitingSound", v)
+              }
             }
           }
 
@@ -319,7 +366,10 @@ Panel {
               value: root.pendingComplete
               options: root.completeOptions
               fontFamily: root.fontFamily
-              onChanged: function (v) { root.pendingComplete = v }
+              onChanged: function (v) {
+                root.pendingComplete = v
+                root.hostWidget.setAgentSound("completionSound", v)
+              }
             }
           }
         }
@@ -373,7 +423,8 @@ Panel {
             delegate: Button {
               width: (parent.width - 4) / 2
               text: modelData === "agent-orc" ? "Agent Orc"
-                  : modelData === "agent-ai-e" ? "Agent AI-E" : modelData
+                  : modelData === "agent-ai-e" ? "Agent AI-E"
+                  : modelData === "agent-paperclip" ? "AI Paperclip" : modelData
               selected: root.svc && root.svc.agent === modelData
               leftAlign: true
               foreground: Color.foreground
