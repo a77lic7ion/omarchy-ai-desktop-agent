@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Settings panel for the AI Desktop Agent. Everything here calls the service;
@@ -14,7 +15,7 @@ Panel {
   property var hostWidget: null
 
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property color secondary: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.82)
+  readonly property color secondary: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.82)
   readonly property var svc: root.hostWidget ? root.hostWidget.service : null
 
   property string pendingStart: ""
@@ -155,7 +156,7 @@ Panel {
         Text {
           width: parent.width
           text: "AI Desktop Agent"
-          color: Color.foreground
+          color: Commons.Color.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.title
           font.bold: true
@@ -170,15 +171,15 @@ Panel {
           wrapMode: Text.WordWrap
         }
 
-        PanelSeparator { foreground: Color.foreground }
+        PanelSeparator { foreground: Commons.Color.foreground }
 
         Toggle {
           width: parent.width
           label: "Agent"
           description: "Show the robot while Hermes or OpenCode is busy"
           checked: root.svc ? root.svc.enabled : true
-          foreground: Color.foreground
-          accent: Color.accent
+          foreground: Commons.Color.foreground
+          accent: Commons.Color.accent
           fontFamily: root.fontFamily
           onClicked: root.setEnabled(!checked)
         }
@@ -188,8 +189,8 @@ Panel {
           label: "Sound"
           description: "Ring the bell when a task finishes"
           checked: root.svc ? root.svc.sound : true
-          foreground: Color.foreground
-          accent: Color.accent
+          foreground: Commons.Color.foreground
+          accent: Commons.Color.accent
           fontFamily: root.fontFamily
           onClicked: root.setSound(!checked)
         }
@@ -201,7 +202,7 @@ Panel {
           Text {
             width: parent.width - 150
             text: "Sounds — " + (root.svc ? (root.svc.agent === "agent-paperclip" ? "AI Paperclip" : root.svc.agent) : "service")
-            color: Color.foreground
+            color: Commons.Color.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
             font.bold: true
@@ -240,7 +241,7 @@ Panel {
               Text {
                 width: parent.width - 104
                 text: "Starting work"
-                color: Color.foreground
+                color: Commons.Color.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 font.bold: true
@@ -288,7 +289,7 @@ Panel {
               Text {
                 width: parent.width - 104
                 text: "Waiting for you"
-                color: Color.foreground
+                color: Commons.Color.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 font.bold: true
@@ -336,7 +337,7 @@ Panel {
               Text {
                 width: parent.width - 104
                 text: "Work complete"
-                color: Color.foreground
+                color: Commons.Color.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 font.bold: true
@@ -392,12 +393,12 @@ Panel {
           visible: root.soundStatus !== ""
         }
 
-        PanelSeparator { foreground: Color.foreground }
+        PanelSeparator { foreground: Commons.Color.foreground }
 
         Text {
           width: parent.width
           text: "Switch agent"
-          color: Color.foreground
+          color: Commons.Color.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
@@ -408,8 +409,8 @@ Panel {
           label: "Random agent"
           description: "Pick a different pet for each new task"
           checked: root.svc ? root.svc.randomAgent : false
-          foreground: Color.foreground
-          accent: Color.accent
+          foreground: Commons.Color.foreground
+          accent: Commons.Color.accent
           fontFamily: root.fontFamily
           onClicked: root.setRandom(!checked)
         }
@@ -427,8 +428,8 @@ Panel {
                   : modelData === "agent-paperclip" ? "AI Paperclip" : modelData
               selected: root.svc && root.svc.agent === modelData
               leftAlign: true
-              foreground: Color.foreground
-              accent: Color.accent
+              foreground: Commons.Color.foreground
+              accent: Commons.Color.accent
               fontFamily: root.fontFamily
               fontSize: Style.font.bodySmall
               onClicked: root.setAgent(modelData)
@@ -436,7 +437,7 @@ Panel {
           }
         }
 
-        PanelSeparator { foreground: Color.foreground }
+        PanelSeparator { foreground: Commons.Color.foreground }
 
         Row {
           width: parent.width
@@ -444,8 +445,8 @@ Panel {
 
           Button {
             text: "Go away"
-            foreground: Color.foreground
-            accent: Color.accent
+            foreground: Commons.Color.foreground
+            accent: Commons.Color.accent
             fontFamily: root.fontFamily
             fontSize: Style.font.bodySmall
             tooltipText: "Hide the robot until the next task"
@@ -454,8 +455,8 @@ Panel {
 
           Button {
             text: "Reload config"
-            foreground: Color.foreground
-            accent: Color.accent
+            foreground: Commons.Color.foreground
+            accent: Commons.Color.accent
             fontFamily: root.fontFamily
             fontSize: Style.font.bodySmall
             tooltipText: "Re-read ~/.config/agent-pet/config.json"
@@ -469,7 +470,7 @@ Panel {
           tooltipText: "Write pending sound choices to ~/.config/agent-pet/config.json"
           fontFamily: root.fontFamily
           fontSize: Style.font.bodySmall
-          accent: Color.accent
+          accent: Commons.Color.accent
           onClicked: root.saveConfig()
         }
 

@@ -97,6 +97,8 @@ BarWidget {
     slotSize: Style.bar.statusSlot
     fontSize: Style.font.caption
     active: root.agentOn
+    fixedWidth: root.vertical ? -1 : Style.bar.iconSlot
+    fixedHeight: root.vertical ? Style.bar.iconSlot : -1
     tooltipText: "AI Desktop Agent — click for settings"
     onPressed: function (mouseButton) {
       if (mouseButton === Qt.LeftButton) root.toggle()
